@@ -1,0 +1,59 @@
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode нұсқасы
+        run: xcodebuild -version
+
+      - name: XcodeGen орнату және жоба жасау
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Құрастыру (қолтаңбасыз)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ARSynyp.xcodeproj \
+            -scheme ARSynyp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/ARSynyp.app || (grep -E "error" build.log | head -80; exit 1)
+
+      - name: IPA жинау
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/ARSynyp.app out/Payload/
+          cd out && zip -qry ../ARSynyp.ipa Payload && cd ..
+          ls -lh ARSynyp.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARSynyp-ipa
+          path: ARSynyp.ipa
+
+      - name: «latest» релизін жаңарту (main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest ARSynyp.ipa --title "AR Сынып (соңғы нұсқа)" --notes "Sideloadly арқылы iPhone-ға орнатыңыз. Құрастырылған: $(date -u +%Y-%m-%d) · ${GITHUB_SHA::7}"
