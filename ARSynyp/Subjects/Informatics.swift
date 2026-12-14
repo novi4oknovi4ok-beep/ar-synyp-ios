@@ -2,381 +2,348 @@ import RealityKit
 import UIKit
 import simd
 
-/// ИНФОРМАТИКА: жүйелік блок — ажырату, құрастыру ойыны, қосу; екілік санау жүйесі
+// ИНФОРМАТИКА: жүйелік блок — ажырату, құрастыру ойыны, қосу; екілік санау (сайттағы informatics.js)
+
+private let INFO: [String: (String, String)] = [
+    "case": ("Корпус", "Барлық бөлшектерді ұстап, қорғайтын қорап. Ішінде ауа айналымы үшін желдеткіштер орнатылады."),
+    "mobo": ("Аналық (жүйелік) плата", "Компьютердің «жүйке жүйесі»: барлық бөлшекті бір-бірімен байланыстырады. Онда процессор ұясы (сокет), жад слоттары, PCIe слоттары және чипсет орналасқан."),
+    "cpu": ("Процессор (CPU)", "Компьютердің «миы». Секундына миллиардтаған амал орындайды. Негізгі сипаттамалары: ядро саны, жиілігі (ГГц), кэш көлемі."),
+    "cooler": ("Салқындатқыш (кулер)", "Процессордың жылуын радиатор қабырғаларына беріп, желдеткішпен үрлеп шығарады. Онсыз процессор бірнеше секундта қызып кетеді."),
+    "ram": ("Жедел жад (RAM)", "Қазір жұмыс істеп тұрған бағдарламалар мен деректер уақытша сақталатын жылдам жад. Қуат сөнгенде ақпарат өшеді. Көлемі: 8, 16, 32 ГБ."),
+    "gpu": ("Бейнекарта (GPU)", "Кескін мен 3D графиканы өңдейді. Мыңдаған шағын ядросы бар, сондықтан ойындарда және жасанды интеллектте қолданылады."),
+    "psu": ("Қуат блогы (PSU)", "Розеткадағы 220 В айнымалы токты компьютерге қажет 12 В, 5 В, 3,3 В тұрақты токқа түрлендіреді. Қуаты ваттпен (W) өлшенеді."),
+    "ssd": ("SSD M.2 жинақтағышы", "Флеш-жадқа негізделген тұрақты жад. Қозғалмалы бөлшегі жоқ, HDD-дан 10–50 есе жылдам. Операциялық жүйе осында орнатылады."),
+    "hdd": ("Қатты диск (HDD)", "Деректер айналатын магниттік дискілерде сақталады. Арзан әрі көлемі үлкен, бірақ SSD-ден баяу."),
+    "fan": ("Корпус желдеткіші", "Корпусқа салқын ауаны алдынан кіргізіп, ыстық ауаны артқа шығарады."),
+]
+
 @MainActor
-final class InformaticsSubject: Subject {
-    static let INFO: [String: (String, String)] = [
-        "case": ("Корпус", "Барлық бөлшектерді ұстап, қорғайтын қорап. Ішінде ауа айналымы үшін желдеткіштер орнатылады."),
-        "mobo": ("Аналық (жүйелік) плата", "Компьютердің «жүйке жүйесі»: барлық бөлшекті бір-бірімен байланыстырады. Онда процессор ұясы (сокет), жад слоттары, PCIe слоттары және чипсет орналасқан."),
-        "cpu": ("Процессор (CPU)", "Компьютердің «миы». Секундына миллиардтаған амал орындайды. Негізгі сипаттамалары: ядро саны, жиілігі (ГГц), кэш көлемі."),
-        "cooler": ("Салқындатқыш (кулер)", "Процессордың жылуын радиатор қабырғаларына беріп, желдеткішпен үрлеп шығарады. Онсыз процессор бірнеше секундта қызып кетеді."),
-        "ram": ("Жедел жад (RAM)", "Қазір жұмыс істеп тұрған бағдарламалар мен деректер уақытша сақталатын жылдам жад. Қуат сөнгенде ақпарат өшеді. Көлемі: 8, 16, 32 ГБ."),
-        "gpu": ("Бейнекарта (GPU)", "Кескін мен 3D графиканы өңдейді. Мыңдаған шағын ядросы бар, сондықтан ойындарда және жасанды интеллектте қолданылады."),
-        "psu": ("Қуат блогы (PSU)", "Розеткадағы 220 В айнымалы токты компьютерге қажет 12 В, 5 В, 3,3 В тұрақты токқа түрлендіреді. Қуаты ваттпен (W) өлшенеді."),
-        "ssd": ("SSD M.2 жинақтағышы", "Флеш-жадқа негізделген тұрақты жад. Қозғалмалы бөлшегі жоқ, HDD-дан 10–50 есе жылдам. Операциялық жүйе осында орнатылады."),
-        "hdd": ("Қатты диск (HDD)", "Деректер айналатын магниттік дискілерде сақталады. Арзан әрі көлемі үлкен, бірақ SSD-ден баяу."),
-        "fan": ("Корпус желдеткіші", "Корпусқа салқын ауаны алдынан кіргізіп, ыстық ауаны артқа шығарады."),
-    ]
-    static let ORDER = ["mobo", "cpu", "cooler", "ram", "gpu", "ssd", "psu", "hdd", "fan"]
+private func pcbTexture() -> TextureResource? {
+    Tex.make(512, 512, opaque: true) { x, s in
+        let W = s.width, H = s.height
+        x.setFillColor(UIColor(hex: 0x0f3a24).cgColor); x.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        x.setStrokeColor(UIColor(red: 120 / 255, green: 1, blue: 170 / 255, alpha: 0.35).cgColor); x.setLineWidth(2)
+        for _ in 0..<70 {
+            var px = CGFloat.random(in: 0..<W), py = CGFloat.random(in: 0..<H)
+            x.move(to: CGPoint(x: px, y: py))
+            for k in 0..<4 {
+                if k % 2 == 1 { px += CGFloat.random(in: -100..<100) } else { py += CGFloat.random(in: -100..<100) }
+                x.addLine(to: CGPoint(x: px, y: py))
+            }
+            x.strokePath()
+        }
+        x.setFillColor(UIColor(hex: 0xc9a24a).cgColor)
+        for _ in 0..<120 { x.fill(CGRect(x: CGFloat.random(in: 0..<W), y: CGFloat.random(in: 0..<H), width: 4, height: 4)) }
+        x.setFillColor(UIColor(hex: 0x222222).cgColor); x.fill(CGRect(x: W * 0.62, y: H * 0.62, width: 70, height: 70))
+    }
+}
+
+@MainActor
+private func fanMesh(_ r: Float, _ color: UInt32 = 0x222831) -> (Entity, Entity) {
+    let g = Entity()
+    let ring = mesh(MeshGen.torusArc(R: r, r: r * 0.08, tubular: 32, radial: 6), stdMat(color))
+    Interact.ring(ring, R: r, r: r * 0.08)
+    let hub = mesh(MeshGen.cylinder(r: r * 0.3, h: r * 0.2, segments: 16), stdMat(0x111111))
+    hub.orientation = simd_quatf(angle: .pi / 2, axis: SIMD3(1, 0, 0))
+    let blades = Entity()
+    for i in 0..<7 {
+        let b = box(r * 0.65, r * 0.25, r * 0.03, stdMat(0x3a4048, opacity: 0.9)).at(r * 0.5, 0, 0)
+        b.orientation = simd_quatf(angle: 0.5, axis: SIMD3(1, 0, 0))
+        let p = Entity()
+        p.addChild(b)
+        p.orientation = simd_quatf(angle: Float(i) / 7 * .pi * 2, axis: SIMD3(0, 0, 1))
+        blades.addChild(p)
+    }
+    g.add(ring, hub, blades)
+    return (g, blades)
+}
+
+@MainActor
+final class Informatics: SubjectInstance {
+    static let def = SubjectDef(id: "info", name: "Информатика", icon: "💻", tagline: "Компьютер ішінде", color: 0x33e1ff,
+                                hint: "Бөлшекті түртіп ақпарат алыңыз, «Ажырату» арқылы 3D-ге бөліңіз") { Informatics(ctx: $0) }
 
     private let pc = Entity()
-    private var parts: [String: Entity] = [:]
-    private var homes: [String: SIMD3<Float>] = [:]
-    private var fans: [Entity] = []
+    private var parts: [Entity] = []
+    private var fans: [Entity] = []      // айналатын қалақтар
     private var rgb: [ModelEntity] = []
-    private var screen: ModelEntity!
-    private var screenOn: TextureResource?
-    private var screenOff: TextureResource?
-    private var power = false
-    private var mode: Mode = .assembled
-    private var placed = Set<String>()
-    private var bits = [Bool](repeating: false, count: 8)
-    private var bitEntities: [ModelEntity] = []
-    private var bitLabel: ModelEntity?
-    private let bitBoard = Entity()
+    private var powered = false, game = false
+    private var placed = 0
+    private let screen = Holo.screen(w: 0.34, h: 0.2)
+    private var bootT: Float = 0
+    private var lastDraw: Float = -1
+    private let bin = Entity()
+    private var bits = [Int](repeating: 0, count: 8)
+    private var bulbs: [ModelEntity] = []
+    private let binScr = Holo.screen(w: 0.4, h: 0.1)
+    private var acc: Float = 0
+    private var rgbOn = false
 
-    private enum Mode { case assembled, exploded, game }
+    override init(ctx: Ctx) {
+        super.init(ctx: ctx)
+        let stage = ctx.stage
+        pc.position.y = 0.01
+        stage.addChild(pc)
+        let W: Float = 0.42, H: Float = 0.44, D: Float = 0.2
 
-    override var welcome: (String, String)? {
-        ("💻 Компьютер ішінде", "Жүйелік блоктың бөлшектерін түртіп, қызметін біліңіз. «Ажырату» — бөлшектерді бөлек көру, «Ойын» — шашылған бөлшектерді өз орнына апарып, компьютерді жинаңыз! Сосын «Қосу» түймесін басыңыз.")
-    }
-
-    override func build() {
-        pc.position = V(-0.12, 0.3, -0.05)
-        root.addChild(pc)
-        let ped = Make.model(MeshGen.cylinder(r: 0.3, h: 0.3, segments: 48), Mat.pbr(UIColor(hex: 0x101a36), rough: 0.25, metal: 0.6))
-        ped.position = V(-0.12, 0.15, -0.05)
-        root.addChild(ped)
-        let pring = Make.model(MeshGen.torus(R: 0.3, r: 0.004, segments: 64, minor: 6), Mat.glow(kind.color))
-        pring.position = V(-0.12, 0.3, -0.05)
-        root.addChild(pring)
-        buildCase()
-        buildParts()
-        buildMonitor()
-        buildBinary()
-    }
-
-    override func buttons() -> [ButtonSpec] {
-        [
-            ButtonSpec(icon: "🔧", title: "Ажырату") { [weak self] in self?.explode() },
-            ButtonSpec(icon: "🧩", title: "Құрастыру") { [weak self] in self?.assemble() },
-            ButtonSpec(icon: "🎮", title: "Ойын") { [weak self] in self?.startGame() },
-            ButtonSpec(icon: "⏻", title: "Қосу/Өшіру") { [weak self] in self?.togglePower() },
-            ButtonSpec(icon: "🔢", title: "Екілік код") { [weak self] in
-                self?.info("Екілік санау жүйесі", "Компьютер тек 0 мен 1-ді «түсінеді» (ток жоқ / бар). 8 бит = 1 байт, ол 0-ден 255-ке дейінгі санды сақтайды. Оң жақтағы шамдарды түртіп, сан құрастырыңыз: мысалы 01000001 = 65 = «A» әрпі (ASCII).")
-            },
-        ]
-    }
-
-    // MARK: Корпус
-
-    private let W: Float = 0.42, H: Float = 0.44, D: Float = 0.21
-
-    private func buildCase() {
-        let m = Mat.pbr(UIColor(hex: 0x1c1f26), rough: 0.35, metal: 0.6)
-        let t: Float = 0.008
-        let back = Make.box(W, H, t, m); back.position = V(0, H / 2, -D / 2)
-        let bottom = Make.box(W, t, D, m); bottom.position = V(0, t / 2, 0)
-        let top = Make.box(W, t, D, m); top.position = V(0, H - t / 2, 0)
-        let left = Make.box(t, H, D, m); left.position = V(-W / 2, H / 2, 0)
-        let right = Make.box(t, H, D, m); right.position = V(W / 2, H / 2, 0)
+        // Корпус
         let caseG = Entity()
-        for p in [back, bottom, top, left, right] { caseG.addChild(p) }
-        Interact.set(caseG, title: Self.INFO["case"]!.0, info: Self.INFO["case"]!.1, key: "case")
+        let frameM = stdMat(0x1c2128, rough: 0.35, metal: 0.7)
+        let panels: [ModelEntity] = [
+            box(W, H, 0.006, frameM).at(0, H / 2, -D / 2),
+            box(W, 0.006, D, frameM).at(0, H, 0),
+            box(W, 0.006, D, frameM).at(0, 0.003, 0),
+            box(0.006, H, D, frameM).at(-W / 2, H / 2, 0),
+            box(0.006, H, D, glassMat(0x88ccff, 0.15)).at(W / 2, H / 2, 0),
+        ]
+        for p in panels { caseG.addChild(p); p.interactive(info: INFO["case"]).shell = true }
+        caseG.addChild(plane(W, H, glassMat(0x99ddff, 0.08)).at(0, H / 2, D / 2))
+        caseG.addChild(boxEdges(W, H, D, r: 0.0012, basicMat(0x33e1ff, 0.6)).at(0, H / 2, 0))
         pc.addChild(caseG)
-        // шыны қақпақ (коллизиясыз)
-        let glass = Make.box(W, H, 0.004, Mat.glass(UIColor(hex: 0xaad8ff), opacity: 0.12))
-        glass.position = V(0, H / 2, D / 2)
-        pc.addChild(glass)
-        // RGB жолақ
-        let strip = Make.box(W - 0.02, 0.006, 0.006, Mat.glow(kind.color))
-        strip.position = V(0, H - 0.015, D / 2 - 0.01)
-        pc.addChild(strip)
-        rgb.append(strip)
-        // қуат түймесі
-        let btn = Make.model(MeshGen.cylinder(r: 0.012, h: 0.006), Mat.glow(UIColor(hex: 0x555555)))
-        btn.position = V(W / 2 - 0.04, H + 0.002, D / 4)
-        btn.name = "powerLed"
-        Interact.set(btn, title: "Қуат түймесі", info: "Компьютерді қосу/өшіру.", key: "power", button: false) { [weak self] in self?.togglePower() }
-        pc.addChild(btn)
-        rgb.append(btn)
-    }
 
-    private func fanMesh(_ r: Float) -> Entity {
-        let g = Entity()
-        let ring = Make.model(MeshGen.torus(R: r, r: r * 0.08, segments: 32, minor: 6), Mat.pbr(UIColor(hex: 0x222831), rough: 0.5))
-        ring.orientation = simd_quatf(angle: Float.pi / 2, axis: V(1, 0, 0))
-        g.addChild(ring)
-        let blades = Entity()
-        blades.name = "blades"
-        let hub = Make.model(MeshGen.cylinder(r: r * 0.3, h: r * 0.2), Mat.pbr(UIColor(hex: 0x111111)))
-        hub.orientation = simd_quatf(angle: Float.pi / 2, axis: V(1, 0, 0))
-        blades.addChild(hub)
-        for i in 0..<7 {
-            let b = Make.box(r * 0.65, r * 0.25, r * 0.03, Mat.pbr(UIColor(hex: 0x3a4048), rough: 0.4, opacity: 0.9))
-            b.position = V(r * 0.5, 0, 0)
-            b.orientation = simd_quatf(angle: 0.5, axis: V(1, 0, 0))
-            let p = Entity()
-            p.orientation = simd_quatf(angle: Float(i) / 7 * 2 * Float.pi, axis: V(0, 0, 1))
-            p.addChild(b)
-            blades.addChild(p)
-        }
-        g.addChild(blades)
-        fans.append(blades)
-        return g
-    }
+        // Аналық плата
+        let pcbMat: RealityKit.Material = pcbTexture().map { Mat.litTexture($0, rough: 0.6) as RealityKit.Material } ?? stdMat(0x0f3a24)
+        var mob: [Entity] = [box(0.3, 0.3, 0.006, pcbMat)]
+        for i in 0..<2 { mob.append(box(0.006, 0.14, 0.008, stdMat(0x111111)).at(0.075 + Float(i) * 0.016, 0.05, 0.006)) }
+        mob.append(box(0.17, 0.008, 0.008, stdMat(0x111111)).at(-0.02, -0.05, 0.006))
+        mob.append(box(0.04, 0.09, 0.03, stdMat(0x777f88, metal: 0.8)).at(-0.13, 0.08, 0.018))
+        part("mobo", Make.group(mob), V(-0.04, 0.27, -D / 2 + 0.01), V(0, 0.05, -0.12))
 
-    private func pcbTexture() -> TextureResource? {
-        Tex.make(256, 256) { ctx, s in
-            ctx.setFillColor(UIColor(hex: 0x0f3a24).cgColor); ctx.fill(CGRect(origin: .zero, size: s))
-            ctx.setStrokeColor(UIColor(red: 0.47, green: 1, blue: 0.67, alpha: 0.35).cgColor); ctx.setLineWidth(1.5)
-            for _ in 0..<50 {
-                var p = CGPoint(x: CGFloat.random(in: 0...s.width), y: CGFloat.random(in: 0...s.height))
-                ctx.move(to: p)
-                for k in 0..<4 {
-                    if k % 2 == 0 { p.x += CGFloat.random(in: -80...80) } else { p.y += CGFloat.random(in: -80...80) }
-                    ctx.addLine(to: p)
-                }
-                ctx.strokePath()
-            }
-            ctx.setFillColor(UIColor(hex: 0xc9a24a).cgColor)
-            for _ in 0..<80 { ctx.fill(CGRect(x: CGFloat.random(in: 0...s.width), y: CGFloat.random(in: 0...s.height), width: 3, height: 3)) }
-        }
-    }
+        // Процессор
+        let cpuLbl = Holo.label("CPU", size: 0.012, color: UIColor(hex: 0x333333), bg: nil)
+        cpuLbl.position.z = 0.007
+        part("cpu", Make.group([box(0.042, 0.042, 0.004, stdMat(0x1d6b3a)), box(0.034, 0.034, 0.004, stdMat(0xd9dde2, rough: 0.2, metal: 0.95)).at(0, 0, 0.004), cpuLbl]),
+             V(-0.04, 0.32, -D / 2 + 0.017), V(0, 0.02, 0.32))
 
-    private func addPart(_ key: String, _ e: Entity, at p: SIMD3<Float>) {
-        e.position = p
-        Interact.set(e, title: Self.INFO[key]!.0, info: Self.INFO[key]!.1, grab: false, key: key)
-        pc.addChild(e)
-        parts[key] = e
-        homes[key] = p
-    }
+        // Кулер
+        var cool: [Entity] = []
+        for i in 0..<14 { cool.append(box(0.07, 0.0015, 0.06, stdMat(0xc0c8d0, rough: 0.25, metal: 0.9)).at(0, -0.035 + Float(i) * 0.0055, 0.04)) }
+        for i in 0..<3 { cool.append(mesh(MeshGen.cylinder(r: 0.003, h: 0.08, segments: 8), stdMat(0xb87333, metal: 0.9)).at(-0.02 + Float(i) * 0.02, 0, 0.04)) }
+        let (cf, cfb) = fanMesh(0.035)
+        cf.position = V(0, 0, 0.075)
+        cool.append(cf); fans.append(cfb)
+        part("cooler", Make.group(cool), V(-0.04, 0.32, -D / 2 + 0.02), V(0, 0.05, 0.2))
 
-    private func buildParts() {
-        let zb = -D / 2 + 0.006
-        // аналық плата
-        let mobo = Entity()
-        let board: ModelEntity
-        if let tex = pcbTexture() { board = Make.box(0.3, 0.32, 0.004, Mat.litTexture(tex, rough: 0.6)) } else { board = Make.box(0.3, 0.32, 0.004, Mat.pbr(UIColor(hex: 0x0f3a24))) }
-        mobo.addChild(board)
-        for i in 0..<3 {
-            let slot = Make.box(0.2, 0.008, 0.008, Mat.pbr(UIColor(hex: 0x111111)))
-            slot.position = V(-0.02, -0.04 - Float(i) * 0.04, 0.005)
-            mobo.addChild(slot)
-        }
-        let socket = Make.box(0.05, 0.05, 0.004, Mat.pbr(UIColor(hex: 0xc0c0c0), metal: 0.9))
-        socket.position = V(-0.04, 0.07, 0.003)
-        mobo.addChild(socket)
-        addPart("mobo", mobo, at: V(-0.02, 0.25, zb + 0.004))
-
-        let cpu = Make.box(0.04, 0.04, 0.006, Mat.pbr(UIColor(hex: 0xb8bcc4), rough: 0.25, metal: 1))
-        addPart("cpu", cpu, at: V(-0.06, 0.32, zb + 0.012))
-
-        let cooler = Entity()
-        let fins = Make.box(0.08, 0.1, 0.09, Mat.pbr(UIColor(hex: 0xcfd4dc), rough: 0.3, metal: 0.9))
-        fins.position = V(0, 0, 0.05)
-        cooler.addChild(fins)
-        for i in 0..<8 {
-            let f = Make.box(0.082, 0.002, 0.092, Mat.pbr(UIColor(hex: 0x9aa0aa), metal: 0.9))
-            f.position = V(0, -0.045 + Float(i) * 0.013, 0.05)
-            cooler.addChild(f)
-        }
-        let cfan = fanMesh(0.045)
-        cfan.position = V(0.046, 0, 0.05)
-        cfan.orientation = simd_quatf(angle: Float.pi / 2, axis: V(0, 1, 0))
-        cooler.addChild(cfan)
-        addPart("cooler", cooler, at: V(-0.06, 0.32, zb + 0.012))
-
-        let ram = Entity()
+        // RAM
         for i in 0..<2 {
-            let stick = Make.box(0.008, 0.13, 0.035, Mat.pbr(UIColor(hex: 0x1d1d24), rough: 0.4))
-            stick.position = V(Float(i) * 0.016, 0, 0.018)
-            ram.addChild(stick)
-            let led = Make.box(0.009, 0.13, 0.004, Mat.glow(kind.color))
-            led.position = V(Float(i) * 0.016, 0, 0.037)
-            ram.addChild(led); rgb.append(led)
+            var ram: [Entity] = [box(0.004, 0.13, 0.032, stdMat(0x0b5a3a))]
+            for k in 0..<4 { ram.append(box(0.006, 0.022, 0.016, stdMat(0x111111)).at(0, -0.045 + Float(k) * 0.03, 0)) }
+            let led = box(0.006, 0.13, 0.005, stdMat(0x222222)).at(0, 0, 0.018)
+            led.name = "dyn-led"
+            ram.append(led); rgb.append(led)
+            part("ram", Make.group(ram), V(0.035 + Float(i) * 0.016, 0.32, -D / 2 + 0.028), V(0.05 + Float(i) * 0.03, 0.18, 0.15))
         }
-        addPart("ram", ram, at: V(0.04, 0.3, zb + 0.004))
 
-        let gpu = Entity()
-        let gb = Make.box(0.26, 0.035, 0.12, Mat.pbr(UIColor(hex: 0x23262e), rough: 0.35, metal: 0.5))
-        gpu.addChild(gb)
-        for x in [-0.06, 0.06] as [Float] {
-            let f = fanMesh(0.04)
-            f.position = V(x, -0.019, 0)
-            f.orientation = simd_quatf(angle: Float.pi / 2, axis: V(1, 0, 0))
-            gpu.addChild(f)
+        // GPU
+        var gpu: [Entity] = [box(0.25, 0.045, 0.11, stdMat(0x22262c, metal: 0.6)), box(0.25, 0.006, 0.11, stdMat(0x3a4250, metal: 0.7)).at(0, -0.025, 0)]
+        for i in 0..<2 {
+            let (f, fb) = fanMesh(0.036)
+            f.orientation = simd_quatf(angle: .pi / 2, axis: SIMD3(1, 0, 0))
+            f.position = V(-0.06 + Float(i) * 0.12, -0.03, 0)
+            gpu.append(f); fans.append(fb)
         }
-        let gled = Make.box(0.24, 0.004, 0.004, Mat.glow(kind.color)); gled.position = V(0, 0.018, 0.06)
-        gpu.addChild(gled); rgb.append(gled)
-        addPart("gpu", gpu, at: V(-0.02, 0.2, zb + 0.07))
+        let gstrip = box(0.22, 0.004, 0.004, stdMat(0x222222)).at(0, 0, 0.057)
+        gstrip.name = "dyn-strip"
+        gpu.append(gstrip); rgb.append(gstrip)
+        let gl = Holo.label("GPU", size: 0.016, color: UIColor(hex: 0x99eeee), bg: nil)
+        gl.position = V(0.08, 0, 0.058)
+        gpu.append(gl)
+        part("gpu", Make.group(gpu), V(-0.06, 0.2, -D / 2 + 0.065), V(0, -0.02, 0.3))
 
-        let ssd = Make.box(0.07, 0.022, 0.003, Mat.pbr(UIColor(hex: 0x0a0a0a), rough: 0.3))
-        addPart("ssd", ssd, at: V(-0.03, 0.14, zb + 0.01))
+        // SSD
+        part("ssd", Make.group([box(0.075, 0.02, 0.003, stdMat(0x0d4f8f)), box(0.05, 0.016, 0.002, stdMat(0x111111)).at(0, 0, 0.002)]),
+             V(-0.06, 0.255, -D / 2 + 0.016), V(-0.12, 0.08, 0.25))
 
-        let psu = Entity()
-        let pb = Make.box(0.15, 0.085, 0.15, Mat.pbr(UIColor(hex: 0x2a2d35), rough: 0.4, metal: 0.6))
-        psu.addChild(pb)
-        let pf = fanMesh(0.05); pf.position = V(0, 0.044, 0); pf.orientation = simd_quatf(angle: Float.pi / 2, axis: V(1, 0, 0))
-        psu.addChild(pf)
-        addPart("psu", psu, at: V(-0.12, 0.05, -0.01))
+        // PSU
+        let (pf, pfb) = fanMesh(0.04)
+        pf.orientation = simd_quatf(angle: .pi / 2, axis: SIMD3(1, 0, 0)); pf.position.y = 0.044
+        fans.append(pfb)
+        let pl = Holo.label("650W", size: 0.016, color: UIColor(hex: 0xffd27a), bg: nil)
+        pl.position = V(0, 0, 0.071)
+        part("psu", Make.group([box(0.15, 0.085, 0.14, stdMat(0x15181c, metal: 0.6)), pf, pl]), V(-0.12, 0.048, 0), V(-0.12, 0, 0.32))
 
-        let hdd = Make.box(0.1, 0.026, 0.07, Mat.pbr(UIColor(hex: 0x8d939e), rough: 0.3, metal: 0.9))
-        addPart("hdd", hdd, at: V(0.13, 0.03, 0.0))
+        // HDD
+        let hl = plane(0.06, 0.08, stdMat(0xffffff))
+        hl.orientation = simd_quatf(angle: -.pi / 2, axis: SIMD3(1, 0, 0)); hl.position.y = 0.0135
+        part("hdd", Make.group([box(0.1, 0.026, 0.14, stdMat(0x9aa3ad, rough: 0.3, metal: 0.9)), hl]), V(0.12, 0.04, 0), V(0.2, 0.05, 0.3))
 
-        let fan = fanMesh(0.06)
-        fan.orientation = simd_quatf(angle: Float.pi / 2, axis: V(0, 1, 0))
-        addPart("fan", fan, at: V(W / 2 - 0.02, 0.3, 0.0))
-    }
-
-    private func buildMonitor() {
-        let g = Entity()
-        g.position = V(0.38, 0.3, -0.12)
-        g.orientation = simd_quatf(angle: -0.35, axis: V(0, 1, 0))
-        root.addChild(g)
-        let stand = Make.box(0.12, 0.01, 0.08, Mat.pbr(UIColor(hex: 0x23262e), metal: 0.6)); stand.position = V(0, 0.005, 0)
-        g.addChild(stand)
-        g.addChild(Make.rod(from: V(0, 0.01, -0.01), to: V(0, 0.12, -0.01), r: 0.008, Mat.pbr(UIColor(hex: 0x23262e), metal: 0.6)))
-        let frame = Make.box(0.36, 0.22, 0.015, Mat.pbr(UIColor(hex: 0x111318), rough: 0.3)); frame.position = V(0, 0.2, 0)
-        g.addChild(frame)
-        screenOff = Tex.make(640, 384) { ctx, s in ctx.setFillColor(UIColor(hex: 0x050608).cgColor); ctx.fill(CGRect(origin: .zero, size: s)) }
-        screenOn = Tex.make(640, 384) { ctx, s in
-            let r = CGRect(origin: .zero, size: s)
-            Tex.gradient(ctx, r, UIColor(hex: 0x0b3d91), UIColor(hex: 0x061a40))
-            Tex.text("AR Сынып OS", in: CGRect(x: 0, y: 70, width: s.width, height: 80), size: 64, weight: .heavy)
-            Tex.text("Сәлем, әлем! 👋", in: CGRect(x: 0, y: 160, width: s.width, height: 60), size: 40, weight: .medium)
-            Tex.text("CPU 3,6 ГГц · RAM 16 ГБ · SSD 512 ГБ", in: CGRect(x: 0, y: 250, width: s.width, height: 50), size: 28, weight: .regular, color: UIColor(hex: 0x9fd8ff))
+        // Корпус желдеткіштері (алдыңғы)
+        for i in 0..<2 {
+            let (f, fb) = fanMesh(0.055, 0x1a1f25)
+            f.orientation = simd_quatf(angle: .pi / 2, axis: SIMD3(0, 1, 0))
+            fans.append(fb)
+            let ring = mesh(MeshGen.torusArc(R: 0.055, r: 0.003, tubular: 40, radial: 6), stdMat(0x222222))
+            ring.name = "dyn-ring"
+            f.addChild(ring); rgb.append(ring)
+            part("fan", f, V(W / 2 - 0.015, 0.2 + Float(i) * 0.13, 0), V(0.18, 0, 0))
         }
-        screen = Make.model(MeshResource.generatePlane(width: 0.34, height: 0.2), screenOff.map { Mat.texture($0) } ?? Mat.glow(.black))
-        screen.position = V(0, 0.2, 0.0085)
-        g.addChild(screen)
-        Interact.set(screen, title: "Монитор", info: "Шығару құрылғысы: бейнекарта жасаған кескінді көрсетеді. Экран миллиондаған пикселден тұрады, әр пиксель — қызыл, жасыл, көк (RGB) нүктелердің қосындысы.", key: "monitor")
-    }
 
-    // MARK: Екілік код
+        // монитор голограммасы
+        screen.position = V(0, H + 0.15, 0)
+        screen.isEnabled = false
+        stage.addChild(screen)
 
-    private func buildBinary() {
-        bitBoard.position = V(0.25, 0.75, -0.35)
-        bitBoard.components.set(FaceCameraComponent())
-        root.addChild(bitBoard)
+        // ---- Екілік санау ----
+        bin.position = V(0, 0.02, 0.28)
+        bin.isEnabled = false
+        stage.addChild(bin)
+        binScr.position = V(0, 0.22, 0)
+        bin.addChild(binScr)
         for i in 0..<8 {
-            let b = Make.sphere(0.022, Mat.pbr(UIColor(hex: 0x223044), rough: 0.3))
-            b.position = V((Float(i) - 3.5) * 0.055, 0, 0)
-            Interact.set(b, title: "", info: "", key: "bit\(i)", button: false) { [weak self] in self?.flip(i) }
-            bitBoard.addChild(b)
-            bitEntities.append(b)
-            let w = Holo.label("\(1 << (7 - i))", height: 0.022, accent: kind.color, faceCamera: false)
-            w.position = V((Float(i) - 3.5) * 0.055, -0.045, 0)
-            bitBoard.addChild(w)
+            let x = (Float(i) - 3.5) * 0.05
+            let m = sphere(0.018, stdMat(0x333a40)).at(x, 0.1, 0)
+            m.name = "dyn-bulb"
+            bin.addChild(m); bulbs.append(m)
+            let l = Holo.label(String(1 << (7 - i)), size: 0.016)
+            l.position = V(x, 0.06, 0)
+            bin.addChild(l)
+            let b = m.interactive()
+            b.isButton = true
+            b.onPress = { [weak self] in self?.bits[i] ^= 1; self?.drawBin() }
         }
-        refreshBits()
-    }
-
-    private func flip(_ i: Int) {
-        bits[i].toggle()
-        refreshBits()
-    }
-
-    private func refreshBits() {
-        var v = 0
-        for (i, on) in bits.enumerated() {
-            if on { v += 1 << (7 - i) }
-            bitEntities[i].model?.materials = [on ? Mat.pbr(UIColor(hex: 0x33e1ff), emit: UIColor(hex: 0x33e1ff), emitI: 2) : Mat.pbr(UIColor(hex: 0x223044), rough: 0.3)]
+        drawBin()
+        let binInfo = Holo.button(icon: "ℹ️", label: "Екілік код", w: 0.1, h: 0.07) { [weak self] in
+            guard let self else { return }
+            self.ctx.info("Екілік санау жүйесі", "Компьютер тек 0 мен 1-ді «түсінеді» (ток жоқ / бар). 8 бит = 1 байт, ол 0-ден 255-ке дейінгі санды сақтайды. Шамдарды түртіп, сан құрастырыңыз: мысалы 01000001 = 65 = «A» әрпі (ASCII).", self.bin)
         }
-        bitLabel?.removeFromParent()
-        let s = bits.map { $0 ? "1" : "0" }.joined()
-        var ch = ""
-        if v >= 32 && v < 127, let u = UnicodeScalar(v) { ch = " = «\(Character(u))»" }
-        let lab = Holo.label("\(s)₂ = \(v)\(ch)", height: 0.04, accent: kind.color, faceCamera: false)
-        lab.position = V(0, 0.06, 0)
-        bitBoard.addChild(lab)
-        bitLabel = lab
+        binInfo.position = V(0.27, 0.1, 0)
+        bin.addChild(binInfo)
+
+        ctx.setSubMenu([
+            MenuItem(icon: "💥", label: "Ажырату") { [weak self] in self?.game = false; self?.setExploded(true); self?.ctx.toast("Бөлшектерге ажыратылды — әрқайсысын ұстап, айналдырып қараңыз") },
+            MenuItem(icon: "🔧", label: "Құрастыру") { [weak self] in self?.game = false; self?.setExploded(false) },
+            MenuItem(icon: "🎮", label: "Ойын") { [weak self] in self?.startGame() },
+            MenuItem(icon: "⚡", label: "Қосу/Өшіру") { [weak self] in guard let self else { return }; self.setPower(!self.powered) },
+            MenuItem(icon: "🔢", label: "Екілік код") { [weak self] in guard let self else { return }; self.bin.isEnabled.toggle() },
+        ])
     }
 
-    // MARK: Режимдер
-
-    private func explodedPos(_ key: String) -> SIMD3<Float> {
-        let i = Float(Self.ORDER.firstIndex(of: key) ?? 0)
-        let col = Float(Int(i) % 3) - 1, row = Float(Int(i) / 3)
-        return V(col * 0.2, 0.52 - row * 0.15, D / 2 + 0.25)
+    private func part(_ key: String, _ obj: Entity, _ home: SIMD3<Float>, _ off: SIMD3<Float>) {
+        obj.position = home
+        pc.addChild(obj)
+        let b = obj.interactive(info: INFO[key], grab: true)
+        b.home = home; b.exp = home + off; b.key = key; b.placed = true
+        b.onRelease = { [weak self, weak obj] in if let obj { self?.trySnap(obj) } }
+        parts.append(obj)
     }
 
-    private func setGrab(_ on: Bool) {
-        for (_, e) in parts { e.components[InteractComponent.self]?.grabbable = on }
+    private func setExploded(_ on: Bool, dur: Float = 1.0) {
+        for p in parts {
+            guard let b = p.beh else { continue }
+            let from = p.position, to = on ? b.exp : b.home, fq = p.orientation
+            ctx.tweens.add(dur) { e, _ in p.position = lerp3(from, to, e); p.orientation = simd_slerp(fq, qIdentity, e) }
+            b.placed = !on
+        }
     }
 
-    private func explode() {
-        mode = .exploded
-        for (k, e) in parts { e.animate(position: explodedPos(k), duration: 0.8) }
-        setGrab(true)
-        toast("🔧 Бөлшектерді шымшып алып, айналдырып қараңыз")
-    }
-
-    private func assemble() {
-        mode = .assembled
-        for (k, e) in parts { e.animate(position: homes[k]!, rotation: simd_quatf(angle: 0, axis: V(0, 1, 0)) * baseRot(k), duration: 0.8) }
-        setGrab(false)
-        placed.removeAll()
-    }
-
-    private func baseRot(_ k: String) -> simd_quatf {
-        if k == "fan" { return simd_quatf(angle: Float.pi / 2, axis: V(0, 1, 0)) }
-        return simd_quatf(angle: 0, axis: V(0, 1, 0))
+    private func trySnap(_ p: Entity) {
+        guard game, let b = p.beh, !b.placed else { return }
+        if simd_distance(p.position, b.home) < 0.08 {
+            b.placed = true
+            placed += 1
+            let from = p.position, fq = p.orientation
+            ctx.tweens.add(0.3) { e, _ in p.position = lerp3(from, b.home, e); p.orientation = simd_slerp(fq, qIdentity, e) }
+            let hp = b.home + pc.position
+            for _ in 0..<30 { ctx.particles.emit(hp, randomDirection() * 0.25, 0x50ff90, life: 0.6, size: 0.012) }
+            Sfx.ok()
+            if placed >= parts.count {
+                game = false
+                ctx.info("🎉 Компьютер жиналды!", "Барлық бөлшек өз орнында. Енді «Қосу» түймесін басып, компьютерді іске қосыңыз!", screen)
+                setPower(true)
+            } else {
+                ctx.toast("✅ \(b.info?.0 ?? "") орнатылды (\(placed)/\(parts.count))")
+            }
+        } else {
+            ctx.toast("Жақынырақ әкеліңіз — бөлшек өз орнына «тартылады»")
+        }
     }
 
     private func startGame() {
-        mode = .game
-        placed.removeAll()
-        if power { togglePower() }
-        for (_, e) in parts {
-            let a = Float.random(in: -1.3...1.3)
-            let r = Float.random(in: 0.45...0.6)
-            let p = V(sin(a) * r + 0.12, Float.random(in: 0.0...0.25), cos(a) * r * 0.6 + 0.2)
-            e.animate(position: p, rotation: simd_quatf(angle: Float.random(in: -0.6...0.6), axis: V(0, 1, 0)), duration: 0.9)
+        game = true; placed = 0
+        setPower(false)
+        for (i, p) in parts.enumerated() {
+            let a = Float(i) / Float(parts.count) * .pi * 1.6 - .pi * 0.8 + .pi / 2
+            let to = V(cos(a) * 0.45, 0.1 + Float(i % 3) * 0.12, sin(a) * 0.3 + 0.12)
+            let from = p.position
+            ctx.tweens.add(1) { e, _ in p.position = lerp3(from, to, e) }
+            p.beh?.placed = false
         }
-        setGrab(true)
-        info("🎮 Құрастыру ойыны", "Бөлшектер шашылып кетті! Әр бөлшекті шымшып алып, корпустағы өз орнына апарыңыз. Дұрыс орынға жақындағанда бөлшек өзі бекиді. Ретін ойлаңыз: алдымен аналық плата, кейін процессор, кулер, жад…")
+        ctx.info("🎮 Құрастыру ойыны", "Бөлшектер шашылып кетті! Әр бөлшекті шымшып алып, корпустағы өз орнына апарыңыз. Дұрыс орынға жақындағанда бөлшек өзі бекиді. Ретін ойлаңыз: алдымен аналық плата, кейін процессор, кулер, жад…", nil)
     }
 
-    override func didDrop(_ e: Entity) {
-        guard mode == .game, let key = e.components[InteractComponent.self]?.key, let home = homes[key] else { return }
-        let p = e.position(relativeTo: pc)
-        if simd_length(p - home) < 0.09 {
-            e.animate(position: home, rotation: baseRot(key), duration: 0.25)
-            e.components[InteractComponent.self]?.grabbable = false
-            placed.insert(key)
-            room?.playClick(1057)
-            room?.haptic(.heavy)
-            if placed.count >= parts.count {
-                mode = .assembled
-                info("🎉 Компьютер жиналды!", "Барлық бөлшек өз орнында. Енді «Қосу» түймесін басып, компьютерді іске қосыңыз!")
-                togglePower()
-            } else {
-                toast("✅ \(Self.INFO[key]!.0) орнатылды (\(placed.count)/\(parts.count))")
+    private func setPower(_ on: Bool) {
+        powered = on
+        screen.isEnabled = on
+        bootT = 0; lastDraw = -1
+        if on { Sfx.ok(); ctx.toast("⚡ Қуат берілді — желдеткіштер айналуда") }
+    }
+
+    private func drawScreen() {
+        let lines = ["AR-BIOS v2.6 … OK", "CPU: 8 ядро @ 4.2 ГГц … OK", "RAM: 2 × 16 ГБ … OK", "GPU: 12 ГБ … OK", "SSD: 1 ТБ NVMe … OK", "Жүйе жүктелуде …", "✔ Компьютер жұмыс істеп тұр!"]
+        let n = min(lines.count, Int(bootT * 2))
+        let prog = min(1, max(0, (bootT - 3.5) / 2))
+        Holo.setScreen(screen, px: (512, 300)) { x, s in
+            x.setFillColor(UIColor(red: 0, green: 25 / 255, blue: 40 / 255, alpha: 0.85).cgColor); x.fill(CGRect(origin: .zero, size: s))
+            x.setStrokeColor(UIColor(hex: 0x33e1ff).cgColor); x.setLineWidth(4); x.stroke(CGRect(x: 2, y: 2, width: s.width - 4, height: s.height - 4))
+            for i in 0..<n {
+                Tex.text(lines[i], at: CGPoint(x: 20, y: 34 + CGFloat(i) * 36), font: Tex.font(22, mono: true), color: UIColor(hex: 0x7fffd0), align: .left)
+            }
+            if n >= lines.count {
+                x.setFillColor(UIColor(hex: 0x33e1ff).cgColor)
+                x.fill(CGRect(x: 20, y: s.height - 30, width: (s.width - 40) * CGFloat(prog), height: 10))
             }
         }
     }
 
-    private func togglePower() {
-        if !power && mode != .assembled {
-            toast("⚠️ Алдымен компьютерді құрастырыңыз")
-            return
+    private func drawBin() {
+        let n = bits.enumerated().reduce(0) { $0 + $1.element * (1 << (7 - $1.offset)) }
+        for (i, b) in bulbs.enumerated() {
+            b.model?.materials = [bits[i] == 1 ? stdMat(0xffe066, emissive: 0xffaa00, ei: 1.5) : stdMat(0x333a40)]
         }
-        power.toggle()
-        if let t = power ? screenOn : screenOff { screen.model?.materials = [Mat.texture(t)] }
-        if let led = pc.findEntity(named: "powerLed") as? ModelEntity {
-            led.model?.materials = [Mat.glow(power ? UIColor(hex: 0x33ff77) : UIColor(hex: 0x555555))]
+        let ch = n >= 32 && n < 127 ? " = '\(Character(UnicodeScalar(UInt8(n))))'" : ""
+        let s = bits.map(String.init).joined() + "₂ = \(n)₁₀" + ch
+        Holo.setScreen(binScr, px: (512, 128)) { x, sz in
+            x.setFillColor(UIColor(red: 0, green: 25 / 255, blue: 40 / 255, alpha: 0.85).cgColor); x.fill(CGRect(origin: .zero, size: sz))
+            x.setStrokeColor(UIColor(hex: 0x33e1ff).cgColor); x.setLineWidth(3); x.stroke(CGRect(x: 2, y: 2, width: sz.width - 4, height: sz.height - 4))
+            Tex.text(s, at: CGPoint(x: 20, y: 64), font: Tex.font(34, .bold, mono: true), color: .white, align: .left)
         }
-        room?.playClick(power ? 1100 : 1101)
-        toast(power ? "⏻ Компьютер қосылды — желдеткіштер айналып тұр" : "Компьютер өшірілді")
     }
 
-    override func update(dt: Float) {
-        if power {
-            for f in fans { f.orientation = simd_quatf(angle: dt * 18, axis: V(0, 0, 1)) * f.orientation }
-            let h = CGFloat((sin(time * 1.5) + 1) / 2)
-            let c = UIColor(hue: h, saturation: 0.9, brightness: 1, alpha: 1)
-            if Int(time * 10) % 2 == 0 { for r in rgb where r.name != "powerLed" { r.model?.materials = [Mat.glow(c)] } }
+    override func update(dt: Float, t: Float) {
+        acc += dt
+        if powered {
+            for f in fans { f.orientation = simd_quatf(angle: dt * 25, axis: SIMD3(0, 0, 1)) * f.orientation }
         }
+        for (i, m) in rgb.enumerated() {
+            if powered {
+                let c = UIColor.hsl(CGFloat((t * 0.2 + Float(i) * 0.12).truncatingRemainder(dividingBy: 1)), 1, 0.5)
+                m.model?.materials = [Mat.pbr(c, rough: 0.5, metal: 0.1, emit: c, emitI: 1.5)]
+            } else if rgbOn {
+                m.model?.materials = [stdMat(0x222222)]
+            }
+        }
+        rgbOn = powered
+        if powered {
+            bootT += dt
+            if bootT - lastDraw > 0.1 && bootT < 6.5 { lastDraw = bootT; drawScreen() }
+            // деректер ағыны: SSD → RAM → CPU → GPU
+            if acc > 0.06 {
+                let keys = ["ssd", "ram", "cpu", "gpu"]
+                let path = keys.compactMap { k in parts.first { $0.beh?.key == k } }
+                if path.count == 4 {
+                    let k = Int(rnd() * 3) % 3
+                    var a = path[k].position + pc.position, b = path[k + 1].position + pc.position
+                    a.z += 0.03; b.z += 0.03
+                    ctx.particles.emit(a, (b - a) * 2.2, [UInt32(0x33e1ff), 0x50ff90, 0xffd24d][k], life: 0.45, size: 0.01)
+                }
+            }
+        }
+        // орта: «екілік жаңбыр»
+        if acc > 0.06 {
+            acc = 0
+            let a = rnd() * .pi * 2, r = 0.5 + rnd() * 0.3
+            ctx.soft.emit(V(cos(a) * r, 0.9, sin(a) * r), V(0, -0.18, 0), rnd() < 0.5 ? 0x33e1ff : 0x50ff90, life: 5, size: 0.012)
+        }
+        ctx.particles.update(dt); ctx.soft.update(dt)
     }
 }

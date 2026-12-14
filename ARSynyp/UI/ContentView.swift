@@ -8,45 +8,76 @@ struct ARContainer: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {}
 }
 
+/// Сайттағы «.glass» стилі
+struct Glass: ViewModifier {
+    var radius: CGFloat = 16
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial.opacity(0.85), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background(Color(red: 4 / 255, green: 14 / 255, blue: 26 / 255).opacity(0.55), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color(red: 95 / 255, green: 240 / 255, blue: 1).opacity(0.35), lineWidth: 1))
+            .shadow(color: Color(red: 95 / 255, green: 240 / 255, blue: 1).opacity(0.18), radius: 9)
+    }
+}
+extension View { func glass(_ r: CGFloat = 16) -> some View { modifier(Glass(radius: r)) } }
+
+let neon = Color(red: 95 / 255, green: 240 / 255, blue: 1)
+let violet = Color(red: 154 / 255, green: 123 / 255, blue: 1)
+
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var started = false
 
     var body: some View {
         ZStack {
             ARContainer(classroom: model.classroom)
                 .ignoresSafeArea()
 
-            VStack(spacing: 10) {
+            HandOverlay()
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
+
+            VStack(spacing: 8) {
                 TopBar()
-                if !model.hint.isEmpty && model.phase == .scanning {
-                    HintBanner(text: model.hint)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
                 if let t = model.toast {
                     Text(t)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .transition(.opacity)
+                        .font(.system(size: 14))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .glass()
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .allowsHitTesting(false)
                 }
                 Spacer()
-                if let title = model.infoTitle {
-                    InfoCard(title: title, text: model.infoText, color: model.subjectColor) { model.closeInfo() }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                BottomBar()
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
             .padding(.bottom, 10)
-            .animation(.easeInOut(duration: 0.25), value: model.toast)
-            .animation(.easeInOut(duration: 0.25), value: model.phase)
 
-            HandCursor()
-                .allowsHitTesting(false)
+            if model.phase == .scanning && started {
+                ScanHint()
+                    .offset(y: 90)
+                    .allowsHitTesting(false)
+            }
+
+            if model.showSettings {
+                VStack {
+                    HStack { Spacer(); SettingsPanel() }
+                    Spacer()
+                }
+                .padding(.top, 60).padding(.horizontal, 10)
+                .transition(.opacity)
+            }
+
+            if !started {
+                StartScreen { withAnimation(.easeOut(duration: 0.5)) { started = true }; model.classroom.start() }
+                    .transition(.opacity)
+            }
         }
-        .sheet(isPresented: $model.showHelp) { HelpView() }
-        .onAppear { model.classroom.start() }
         .onChange(of: scenePhase) { _, p in
+            guard started else { return }
             if p == .active { model.classroom.start() } else if p == .background { model.classroom.pause() }
         }
     }
@@ -54,161 +85,226 @@ struct ContentView: View {
 
 struct TopBar: View {
     @EnvironmentObject var model: AppModel
-
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            Text(model.title)
+                .font(.system(size: 15, weight: .bold))
+                .lineLimit(1)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glass()
             if model.phase == .subject {
-                CircleButton(system: "house.fill") { model.classroom.goHome() }
-                    .accessibilityLabel("Мәзірге оралу")
+                IconButton(text: "🏠") { model.classroom.goHome() }.accessibilityLabel("Мәзір")
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(model.subjectTitle ?? "AR Сынып")
-                    .font(.headline.weight(.bold))
-                Text(statusText)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            CircleButton(system: model.handEnabled ? "hand.raised.fill" : "hand.raised.slash", tint: model.handEnabled ? .cyan : .gray) {
-                model.handEnabled.toggle()
-                model.showToast(model.handEnabled ? "Қолмен басқару қосылды ✋" : "Қолмен басқару өшірілді")
-            }
-            .accessibilityLabel("Қолмен басқару")
-            if model.phase != .scanning {
-                CircleButton(system: "arrow.triangle.2.circlepath") { model.classroom.replace() }
-                    .accessibilityLabel("Орнын ауыстыру")
-            }
-            CircleButton(system: "questionmark") { model.showHelp = true }
-                .accessibilityLabel("Көмек")
+            IconButton(text: "📍") { model.classroom.replace() }.accessibilityLabel("Қайта орналастыру")
+            IconButton(text: "⚙️") { withAnimation { model.showSettings.toggle() } }.accessibilityLabel("Баптау")
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .padding(.top, 6)
-    }
-
-    var statusText: String {
-        var s = model.hasLiDAR ? "LiDAR · 6DoF" : "ARKit · 6DoF"
-        if model.handEnabled { s += model.handVisible ? " · ✋ қол көрінеді" : " · ✋ қолды көрсетіңіз" }
-        return s
     }
 }
 
-struct CircleButton: View {
-    let system: String
-    var tint: Color = .white
+struct IconButton: View {
+    let text: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: system)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 40, height: 40)
-                .background(Color.white.opacity(0.12), in: Circle())
+            Text(text).font(.system(size: 16, weight: .semibold))
+                .frame(minWidth: 44, minHeight: 40)
+                .glass()
         }
         .buttonStyle(.plain)
     }
 }
 
-struct HintBanner: View {
-    let text: String
-    var body: some View {
-        HStack(spacing: 10) {
-            ProgressView().tint(.cyan)
-            Text(text).font(.subheadline.weight(.medium))
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-}
-
-struct InfoCard: View {
-    let title: String
-    let text: String
-    let color: Color
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(color)
-                Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityLabel("Жабу")
-            }
-            ScrollView {
-                Text(text)
-                    .font(.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 190)
-        }
-        .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(color.opacity(0.6), lineWidth: 1.5))
-    }
-}
-
-struct HandCursor: View {
+struct BottomBar: View {
     @EnvironmentObject var model: AppModel
-
     var body: some View {
-        GeometryReader { _ in
-            if model.handEnabled && model.handVisible {
-                ZStack {
-                    Circle()
-                        .stroke(model.handPinch ? Color.yellow : Color.cyan, lineWidth: 3)
-                        .frame(width: model.handPinch ? 26 : 40, height: model.handPinch ? 26 : 40)
-                    Circle()
-                        .fill(model.handPinch ? Color.yellow : Color.white)
-                        .frame(width: 8, height: 8)
-                    if model.fistProgress > 0 {
-                        Circle()
-                            .trim(from: 0, to: model.fistProgress)
-                            .stroke(Color.orange, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .frame(width: 58, height: 58)
-                        Text("🏠").font(.caption).offset(y: -44)
+        VStack(spacing: 8) {
+            if model.phase == .subject {
+                HStack(spacing: 4) {
+                    ModeButton(mode: .move, title: "✋ Жылжыту")
+                    ModeButton(mode: .rotate, title: "🔄 Айналдыру")
+                    ModeButton(mode: .scale, title: "⤢ Өлшем")
+                }
+                .padding(4)
+                .glass()
+            }
+            Text(handText)
+                .font(.system(size: 13))
+                .foregroundStyle(model.handVisible ? Color(red: 159 / 255, green: 1, blue: 208 / 255) : Color(red: 1, green: 214 / 255, blue: 160 / 255))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .glass()
+        }
+    }
+    var handText: String {
+        if !model.handEnabled { return "👆 Экранды түртіп басқарыңыз" }
+        if model.handVisible { return model.handPinch ? "🤏 Шымшу" : "✋ Қол көрінеді" }
+        return "✋ Қолды камераға көрсетіңіз"
+    }
+}
+
+struct ModeButton: View {
+    @EnvironmentObject var model: AppModel
+    let mode: AppModel.Mode
+    let title: String
+    var body: some View {
+        let on = model.mode == mode
+        Button {
+            model.mode = mode
+            Sfx.click()
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(on ? .white : Color(red: 207 / 255, green: 239 / 255, blue: 1))
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background {
+                    if on {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(LinearGradient(colors: [neon.opacity(0.35), violet.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .shadow(color: neon.opacity(0.45), radius: 6)
                     }
                 }
-                .shadow(color: .cyan.opacity(0.8), radius: 6)
-                .position(model.handPoint)
-                .animation(.easeOut(duration: 0.08), value: model.handPoint)
-            }
         }
-        .ignoresSafeArea()
+        .buttonStyle(.plain)
     }
 }
 
-struct HelpView: View {
-    @Environment(\.dismiss) private var dismiss
+struct ScanHint: View {
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Бастау") {
-                    Label("Телефонды еденге не үстелге бағыттап, баяу жылжытыңыз. Жарқыраған сақина пайда болғанда экранды түртіңіз.", systemImage: "viewfinder")
-                    Label("Еденге қойсаңыз — толық өлшем, үстелге қойсаңыз — кішірейтілген сынып.", systemImage: "square.3.layers.3d")
-                    Label("Объектілер нақты бетке бекітілген: айналып жүріп, жақындап көре аласыз.", systemImage: "figure.walk")
+        (Text("Телефонды ") + Text("еденге").foregroundColor(neon).bold() + Text(" немесе ") + Text("үстелге").foregroundColor(neon).bold()
+         + Text(" бағыттаңыз.\nБелгі пайда болғанда экранды ") + Text("түртіңіз").foregroundColor(neon).bold()
+         + Text(" немесе қолмен ") + Text("🤏 шымшыңыз").foregroundColor(neon).bold() + Text("."))
+            .font(.system(size: 14))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: 320)
+            .glass()
+    }
+}
+
+struct SettingsPanel: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("⚙️ Баптаулар").bold()
+            Toggle("Қолмен басқару", isOn: $model.handEnabled).tint(neon)
+            HStack {
+                Text("Беткей")
+                Spacer()
+                Button(model.floorMode ? "⬇ Еден" : "▭ Үстел") { model.classroom.toggleSurface() }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .glass(12)
+            }
+            Text(model.hasLiDAR ? "✅ LiDAR: беттер дәл табылады, объектілер орнында бекітіледі (6DoF)." : "ARKit: беттер камера арқылы табылады (6DoF).")
+                .font(.footnote).foregroundStyle(Color(red: 0.6, green: 0.8, blue: 0.8))
+            Text("Бос жерді шымшып, солға-оңға тартсаңыз — көрме айналады. Екі саусақпен — үлкейту. ✊ Жұдырықты 1 секунд ұстасаңыз — мәзірге оралу.")
+                .font(.footnote).foregroundStyle(Color(red: 0.6, green: 0.8, blue: 0.8))
+            Button("Жабу") { withAnimation { model.showSettings = false } }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .glass(12)
+        }
+        .font(.system(size: 14))
+        .padding(14)
+        .frame(width: 300)
+        .glass()
+    }
+}
+
+/// Қол қаңқасы мен курсор (сайттағы hand canvas)
+struct HandOverlay: View {
+    @EnvironmentObject var model: AppModel
+    static let conn: [(Int, Int)] = [(0,1),(1,2),(2,3),(3,4),(0,5),(5,6),(6,7),(7,8),(5,9),(9,10),(10,11),(11,12),(9,13),(13,14),(14,15),(15,16),(13,17),(17,18),(18,19),(19,20),(0,17)]
+
+    var body: some View {
+        Canvas { ctx, _ in
+            guard model.handEnabled, model.handVisible else { return }
+            let J = model.handJoints
+            let col = model.handPinch ? Color(red: 1, green: 220 / 255, blue: 80 / 255).opacity(0.85) : Color(red: 80 / 255, green: 230 / 255, blue: 1).opacity(0.7)
+            if J.count == 21 {
+                var path = Path()
+                for (a, b) in HandOverlay.conn where J[a] != .zero && J[b] != .zero {
+                    path.move(to: J[a]); path.addLine(to: J[b])
                 }
-                Section("Қол қимылдары ✋") {
-                    Label("Бір қолыңызды камера алдына көрсетіңіз — экранда курсор пайда болады.", systemImage: "hand.raised")
-                    Label("🤏 Шымшу (бас бармақ + сұқ саусақ) — түйме басу, бөлшекті таңдау.", systemImage: "hand.pinch")
-                    Label("🤏 Шымшып тұрып жылжыту — объектіні алып жүру.", systemImage: "arrow.up.and.down.and.arrow.left.and.right")
-                    Label("✊ Жұдырықты 1 секунд ұстау — мәзірге оралу.", systemImage: "house")
-                }
-                Section("Саусақпен") {
-                    Label("Түрту — таңдау, сүйреу — жылжыту.", systemImage: "hand.tap")
-                    Label("Екі саусақпен шымшу — үлкейту/кішірейту, бұрау — айналдыру.", systemImage: "arrow.up.left.and.arrow.down.right")
+                ctx.stroke(path, with: .color(col), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                for i in [4, 8, 12, 16, 20] where J[i] != .zero {
+                    ctx.fill(Path(ellipseIn: CGRect(x: J[i].x - 4, y: J[i].y - 4, width: 8, height: 8)), with: .color(.white.opacity(0.9)))
                 }
             }
-            .navigationTitle("Көмек")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Жабу") { dismiss() } } }
+            let r = model.handPinch ? 10 : 18 - model.pinchAmt * 8
+            let p = model.handPoint
+            ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                       with: .color(model.handPinch ? Color(red: 1, green: 216 / 255, blue: 77 / 255) : neon), lineWidth: 3)
+            if model.fistProgress > 0 {
+                var arc = Path()
+                arc.addArc(center: p, radius: 30, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * model.fistProgress), clockwise: false)
+                ctx.stroke(arc, with: .color(.orange), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                ctx.draw(Text("🏠").font(.caption), at: CGPoint(x: p.x, y: p.y - 44))
+            }
         }
+        .shadow(color: neon.opacity(0.6), radius: 6)
+    }
+}
+
+/// Бастапқы экран (сайттағы #start)
+struct StartScreen: View {
+    let onStart: () -> Void
+    @State private var float = false
+
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [Color(red: 0x12 / 255, green: 0x35 / 255, blue: 0x52 / 255), Color(red: 5 / 255, green: 11 / 255, blue: 22 / 255), .black],
+                           center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 700)
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                Text("AR СЫНЫП")
+                    .font(.system(size: 44, weight: .heavy))
+                    .kerning(2)
+                    .foregroundStyle(LinearGradient(colors: [neon, violet, Color(red: 1, green: 122 / 255, blue: 217 / 255)], startPoint: .leading, endPoint: .trailing))
+                    .shadow(color: neon.opacity(0.5), radius: 18)
+                HStack(spacing: 10) {
+                    ForEach(Array(["🧬", "⚗️", "⚛️", "💻", "📐"].enumerated()), id: \.offset) { i, e in
+                        Text(e).font(.system(size: 28))
+                            .frame(width: 54, height: 54)
+                            .background(neon.opacity(0.08), in: Circle())
+                            .overlay(Circle().stroke(neon.opacity(0.4), lineWidth: 1))
+                            .shadow(color: neon.opacity(0.3), radius: 7)
+                            .offset(y: float ? -8 : 0)
+                            .animation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true).delay(Double(i) * 0.3), value: float)
+                    }
+                }
+                .padding(.top, 22).padding(.bottom, 8)
+                Text("Биология, химия, физика, информатика және математика — сыныптың ішінде, кеңістікте. Объектілерді қолыңызбен ұстап, айналдырып, ажыратып көріңіз.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color(red: 0xbf / 255, green: 0xe6 / 255, blue: 0xf5 / 255))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 420)
+                    .padding(.vertical, 14)
+                Button(action: onStart) {
+                    Text("▶ Бастау")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 34).padding(.vertical, 15)
+                        .background(LinearGradient(colors: [Color(red: 0x12 / 255, green: 0xd6 / 255, blue: 1), Color(red: 0x8a / 255, green: 0x5c / 255, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                        .shadow(color: neon.opacity(0.55), radius: 13)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("📱 Телефонды бір қолмен ұстаңыз, екінші қолыңызды камераға көрсетіңіз.")
+                    Text("🤏 **Шымшу** (бас бармақ + сұқ саусақ) — таңдау және ұстау.")
+                    Text("↔️ Ұстап тұрып жылжытыңыз, қолды жақындатсаңыз — объект жақындайды.")
+                    Text("🔄 Қолды бұрсаңыз — объект бұрылады.")
+                    Text("👆 Экранды түртіп те басқаруға болады.")
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(Color(red: 0xa9 / 255, green: 0xd4 / 255, blue: 0xe3 / 255))
+                .frame(maxWidth: 380, alignment: .leading)
+                .padding(.top, 16)
+            }
+            .padding(24)
+        }
+        .onAppear { float = true }
     }
 }

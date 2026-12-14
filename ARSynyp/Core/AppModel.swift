@@ -4,45 +4,40 @@ import Combine
 @MainActor
 final class AppModel: ObservableObject {
     enum Phase { case scanning, menu, subject }
+    enum Mode: String, CaseIterable { case move, rotate, scale }
 
     @Published var phase: Phase = .scanning
     @Published var subjectTitle: String? = nil
-    @Published var subjectColor: Color = .cyan
-    @Published var infoTitle: String? = nil
-    @Published var infoText: String = ""
+    @Published var mode: Mode = .move
     @Published var toast: String? = nil
-    @Published var hint: String = "Телефонды еденге немесе үстелге бағыттап, баяу жылжытыңыз…"
     @Published var surfaceFound = false
+    @Published var floorMode = true          // еден (биік тұғыр) / үстел
+    @Published var showSettings = false
 
     // Қол басқару
     @Published var handEnabled = true
     @Published var handVisible = false
     @Published var handPoint: CGPoint = .zero
     @Published var handPinch = false
+    @Published var pinchAmt: CGFloat = 0
+    @Published var handJoints: [CGPoint] = []
     @Published var fistProgress: Double = 0
     @Published var hasLiDAR = false
-    @Published var showHelp = false
 
     private var toastWork: DispatchWorkItem?
 
     lazy var classroom: Classroom = Classroom(model: self)
 
-    func showToast(_ s: String) {
-        toast = s
+    var title: String {
+        if let s = subjectTitle { return s }
+        return phase == .scanning ? "🔍 Беткейді іздеу" : "✨ AR СЫНЫП"
+    }
+
+    func showToast(_ s: String, seconds: Double = 3.2) {
+        withAnimation(.easeOut(duration: 0.3)) { toast = s }
         toastWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.toast = nil }
+        let w = DispatchWorkItem { [weak self] in withAnimation(.easeIn(duration: 0.35)) { self?.toast = nil } }
         toastWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: w)
-    }
-
-    func showInfo(_ title: String, _ text: String) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-            infoTitle = title
-            infoText = text
-        }
-    }
-
-    func closeInfo() {
-        withAnimation(.easeOut(duration: 0.2)) { infoTitle = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
     }
 }
