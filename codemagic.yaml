@@ -1,0 +1,33 @@
+workflows:
+  ios-unsigned:
+    name: AR Сынып — IPA (қолтаңбасыз)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: XcodeGen арқылы жоба жасау
+        script: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Құрастыру
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project ARSynyp.xcodeproj \
+            -scheme ARSynyp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/ARSynyp.app || (grep -E "error" build.log | head -80; exit 1)
+      - name: IPA жинау
+        script: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/ARSynyp.app out/Payload/
+          cd out && zip -qry ../ARSynyp.ipa Payload
+    artifacts:
+      - ARSynyp.ipa
+      - build.log
