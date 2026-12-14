@@ -1,11 +1,11 @@
 name: Runner check
 on: [push, workflow_dispatch]
 jobs:
-  linux:
-    runs-on: ubuntu-latest
+  mac26:
+    runs-on: macos-26
     steps:
-      - run: echo ok
-  mac14:
-    runs-on: macos-14
+      - run: xcodebuild -version
+  maclatest:
+    runs-on: macos-latest
     steps:
       - run: xcodebuild -version
