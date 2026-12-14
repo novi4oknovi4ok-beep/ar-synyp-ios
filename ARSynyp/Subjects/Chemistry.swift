@@ -99,7 +99,7 @@ private final class Vessel {
     }
     func mouthLocal() -> SIMD3<Float> { V(0, h + 0.004, 0) }
 
-    func updateLiquid(_ override: (c: UInt32, a: Float)?) {
+    func updateLiquid(_ ov: (c: UInt32, a: Float)?) {
         let liq = contents.filter { !(R[$0.key]?.solid ?? false) }
         let vol = liq.values.reduce(0, +)
         let lv = min(h * 0.9, (vol / cap) * h * 0.85)
@@ -115,7 +115,7 @@ private final class Vessel {
         var alpha: Float = 0
         for (k, v) in liq { col += rgbOf(R[k]!.c) * v; alpha += R[k]!.a * v }
         if vol > 0 { col /= vol; alpha /= vol }
-        if let o = override { col = rgbOf(o.c); alpha = o.a }
+        if let o = ov { col = rgbOf(o.c); alpha = o.a }
         let newC = lerp3(liqColor, col, 0.15)
         let newO = liqOpacity + (min(0.92, 0.3 + alpha) - liqOpacity) * 0.15
         if simd_distance(newC, liqColor) > 0.002 || abs(newO - liqOpacity) > 0.002 || heat > 0 {

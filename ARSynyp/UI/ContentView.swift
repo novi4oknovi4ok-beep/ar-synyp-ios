@@ -13,7 +13,7 @@ struct Glass: ViewModifier {
     var radius: CGFloat = 16
     func body(content: Content) -> some View {
         content
-            .background(.ultraThinMaterial.opacity(0.85), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background(Material.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .background(Color(red: 4 / 255, green: 14 / 255, blue: 26 / 255).opacity(0.55), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color(red: 95 / 255, green: 240 / 255, blue: 1).opacity(0.35), lineWidth: 1))
             .shadow(color: Color(red: 95 / 255, green: 240 / 255, blue: 1).opacity(0.18), radius: 9)
