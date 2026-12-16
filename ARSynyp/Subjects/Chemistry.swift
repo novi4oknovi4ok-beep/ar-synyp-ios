@@ -48,8 +48,17 @@ private final class Vessel {
     var reagent: String? = nil
     var held = false
     var pourT: Float = 0
-    var tilt: Float = 0
-    weak var target: Vessel? = nil
+    // шайқау және толқын
+    var lastN = SIMD3<Float>(0, 1, 0)
+    var waveAmp: Float = 0
+    var wavePh: Float = 0
+    var waveDir = SIMD2<Float>(1, 0)
+    var sampleT: Float = 0
+    var lastSample: SIMD3<Float>? = nil
+    var lastV = SIMD3<Float>(0, 0, 0)
+    var strokes: [Float] = []
+    var shakeMixed = false
+    var pouring = false
     var pink = false
     var lastEq: String? = nil
 
@@ -62,7 +71,7 @@ private final class Vessel {
         let top = profile[profile.count - 1]
         let rim = ModelEntity(mesh: MeshGen.torusArc(R: top.x, r: 0.0018, tubular: 32, radial: 6), materials: [basicMat(0xd8f6ff, 0.7)])
         rim.orientation = simd_quatf(angle: .pi / 2, axis: SIMD3(1, 0, 0)); rim.position.y = top.y
-        liquid = ModelEntity(mesh: MeshGen.cylinder(r: 0.01, h: 0.001, segments: 24), materials: [stdMat(0x9fd8ff, opacity: 0.6)])
+        liquid = ModelEntity(mesh: MeshGen.cylinder(r: 0.01, h: 0.001, segments: 24), materials: [stdMat(0x9fd8ff, opacity: 0.6, doubleSided: true)])
         liquid.name = "dyn-liquid"
         group.add(liquid, glass, rim)
         for i in 1...4 {
@@ -99,16 +108,81 @@ private final class Vessel {
     }
     func mouthLocal() -> SIMD3<Float> { V(0, h + 0.004, 0) }
 
-    func updateLiquid(_ ov: (c: UInt32, a: Float)?) {
+    /// Әлемдік «жоғары» бағыт ыдыстың жергілікті координатасында
+    func localUp() -> SIMD3<Float> {
+        simd_normalize(group.orientation(relativeTo: nil).inverse.act(SIMD3<Float>(0, 1, 0)))
+    }
+
+    /// Сұйықтық мэші: беті әрқашан көлденең (әлемге қатысты), толқуы мүмкін
+    func liquidMesh(n: SIMD3<Float>, lv: Float, t: Float) -> MeshResource {
+        let N = 28, K = 4
+        let ny = max(n.y, 0.25)
+        let rTop = max(0.001, radiusAt(lv) * 0.93)
+        func plane(_ x: Float, _ z: Float) -> Float { lv - (n.x * x + n.z * z) / ny }
+        func wave(_ x: Float, _ z: Float) -> Float { waveAmp * sin((x * waveDir.x + z * waveDir.y) / rTop * 2.2 + wavePh) }
+        func clampY(_ y: Float) -> Float { min(max(y, 0.0006), h * 0.98) }
+        var pos: [SIMD3<Float>] = [], nor: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
+        // қабырға
+        var tops: [Float] = []
+        for j in 0...N {
+            let a = Float(j) / Float(N) * 2 * .pi
+            let sx = sin(a), cz = cos(a)
+            let ht = clampY(plane(rTop * sx, rTop * cz) + wave(rTop * sx, rTop * cz))
+            tops.append(ht)
+            for k in 0...K {
+                let y = ht * Float(k) / Float(K)
+                let r = radiusAt(y) * 0.93
+                pos.append(SIMD3(r * sx, y, r * cz)); nor.append(SIMD3(sx, 0, cz)); uv.append(SIMD2(Float(j) / Float(N), Float(k) / Float(K)))
+            }
+        }
+        let row = UInt32(K + 1)
+        for j in 0..<UInt32(N) { for k in 0..<UInt32(K) {
+            let a = j * row + k, b = (j + 1) * row + k
+            idx.append(contentsOf: [a, b, b + 1, a, b + 1, a + 1])
+        } }
+        // бет (ортадан 3 шеңбер)
+        let nn = simd_normalize(SIMD3(n.x, ny, n.z))
+        let c0 = UInt32(pos.count)
+        pos.append(SIMD3(0, clampY(plane(0, 0) + wave(0, 0)), 0)); nor.append(nn); uv.append(SIMD2(0.5, 0.5))
+        let M = 3
+        for m in 1...M {
+            let f = Float(m) / Float(M)
+            for j in 0...N {
+                let a = Float(j) / Float(N) * 2 * .pi
+                let rr = radiusAt(tops[j]) * 0.93 * f
+                let x = rr * sin(a), z = rr * cos(a)
+                let y = m == M ? tops[j] : clampY(plane(x, z) + wave(x, z))
+                pos.append(SIMD3(x, y, z)); nor.append(nn); uv.append(SIMD2(0.5, 0.5))
+            }
+        }
+        let rw = UInt32(N + 1)
+        for j in 0..<UInt32(N) { idx.append(contentsOf: [c0, c0 + 1 + j + 1, c0 + 1 + j]) }
+        for m in 0..<UInt32(M - 1) {
+            let r0 = c0 + 1 + m * rw, r1 = r0 + rw
+            for j in 0..<UInt32(N) { idx.append(contentsOf: [r0 + j, r0 + j + 1, r1 + j + 1, r0 + j, r1 + j + 1, r1 + j]) }
+        }
+        // түбі
+        let b0 = UInt32(pos.count)
+        pos.append(SIMD3(0, 0.0006, 0)); nor.append(SIMD3(0, -1, 0)); uv.append(SIMD2(0.5, 0.5))
+        let rb = radiusAt(0) * 0.93
+        for j in 0...N {
+            let a = Float(j) / Float(N) * 2 * .pi
+            pos.append(SIMD3(rb * sin(a), 0.0006, rb * cos(a))); nor.append(SIMD3(0, -1, 0)); uv.append(SIMD2(0.5, 0.5))
+        }
+        for j in 0..<UInt32(N) { idx.append(contentsOf: [b0, b0 + 1 + j, b0 + 1 + j + 1]) }
+        return MeshGen.build(pos, nor, uv, idx)
+    }
+
+    func updateLiquid(_ ov: (c: UInt32, a: Float)?, t: Float) {
         let liq = contents.filter { !(R[$0.key]?.solid ?? false) }
         let vol = liq.values.reduce(0, +)
         let lv = min(h * 0.9, (vol / cap) * h * 0.85)
         level = lv
-        if abs(lv - meshLevel) > 0.0008 {
-            meshLevel = lv
-            let rb = radiusAt(0) * 0.93, rt = radiusAt(lv) * 0.93
-            liquid.model?.mesh = MeshGen.frustum(r1: rb, r2: rt, h: max(0.0005, lv), segments: 28)
-            liquid.position.y = lv / 2 + 0.001
+        let n = localUp()
+        if abs(lv - meshLevel) > 0.0006 || simd_distance(n, lastN) > 0.004 || waveAmp > 0.0003 {
+            meshLevel = lv; lastN = n
+            liquid.model?.mesh = liquidMesh(n: n, lv: max(0.0008, lv), t: t)
+            liquid.position.y = 0.001
         }
         liquid.isEnabled = vol > 0.005
         var col = SIMD3<Float>(0, 0, 0)
@@ -131,7 +205,7 @@ private final class Vessel {
 @MainActor
 final class Chemistry: SubjectInstance {
     static let def = SubjectDef(id: "chem", name: "Химия", icon: "⚗️", tagline: "Реактивтер · Реакциялар", color: 0xff8a3d,
-                                hint: "Сол жақтағы сөреден реактив таңдаңыз → колбаны ұстап, стақанның үстіне әкеліңіз — өзі құйылады") { Chemistry(ctx: $0) }
+                                hint: "Сөреден реактив алыңыз → колбаны ұстап, қолды бұрып құйыңыз, шайқап араластырыңыз") { Chemistry(ctx: $0) }
 
     private var vessels: [Vessel] = []
     private var spawned: [Vessel] = []
@@ -196,7 +270,7 @@ final class Chemistry: SubjectInstance {
                 self.ctx.toast(self.heatOn ? "Қыздырғыш қосылды — стақанды тақтаға қойыңыз" : "Қыздырғыш сөндірілді")
             },
             MenuItem(icon: "📖", label: "Тәжірибелер") { [weak self] in
-                self?.ctx.info("Не істеп көруге болады?", "1) H₂O₂ + KI → «піл тіс пастасы» 🐘\n2) NaOH + фенолфталеин → таңқурай түс, кейін HCl → түссіз\n3) CuSO₄ + NaOH → көк тұнба\n4) AgNO₃ + NaCl → ақ тұнба\n5) Сода + сірке қышқылы → CO₂ көпіршіктері\n6) Na металын суға салу → жалын! 🔥\n\nКолбаны шымшып ұстап, стақанның үстінде ұстап тұрсаңыз — құйылады.", nil)
+                self?.ctx.info("Не істеп көруге болады?", "1) H₂O₂ + KI → «піл тіс пастасы» 🐘\n2) NaOH + фенолфталеин → таңқурай түс, кейін HCl → түссіз\n3) CuSO₄ + NaOH → көк тұнба\n4) AgNO₃ + NaCl → ақ тұнба\n5) Сода + сірке қышқылы → CO₂ көпіршіктері\n6) Na металын суға салу → жалын! 🔥\n\nКолбаны шымшып ұстап, қолыңызды бұрсаңыз — колба қисайып, сұйықтық төгіледі: стақанға түссе — құйылады, үстелге түссе — шалшық болады. Колбаны тез шайқасаңыз — ерітінді араласады.", nil)
             },
             MenuItem(icon: "🧹", label: "Тазалау") { [weak self] in self?.cleanAll() },
         ])
@@ -228,11 +302,11 @@ final class Chemistry: SubjectInstance {
         v.name = name
         ctx.stage.addChild(v.group)
         let b = v.group.interactive(grab: true)
-        b.noRoll = true
-        b.onGrab = { [weak v] in v?.held = true }
+        b.rollGain = 1.6          // қолды бұрсаңыз — ыдыс қисаяды (құю)
+        b.onGrab = { [weak v] in v?.held = true; v?.strokes = []; v?.lastSample = nil }
         b.onRelease = { [weak self, weak v] in
             guard let self, let v else { return }
-            v.held = false; v.pourT = 0
+            v.held = false
             // үстелге «түседі»
             let g = v.group
             let from = g.position
@@ -252,7 +326,8 @@ final class Chemistry: SubjectInstance {
                     }
                 }
             }
-            self.ctx.tweens.add(0.35) { e, _ in g.position = lerp3(from, to, e) }
+            let fq = g.orientation
+            self.ctx.tweens.add(0.35) { e, _ in g.position = lerp3(from, to, e); g.orientation = simd_slerp(fq, qIdentity, e) }
         }
         b.onTap = { [weak self, weak v] in if let v { self?.describe(v) } }
         vessels.append(v)
@@ -316,6 +391,8 @@ final class Chemistry: SubjectInstance {
             v.precipMesh?.removeFromParent(); v.precipMesh = nil
             v.pink = false; v.lastEq = nil
         }
+        for pd in puddles { pd.e.removeFromParent() }
+        puddles.removeAll()
         beaker.add("H2O", 0.8)
         ctx.particles.clear(); ctx.soft.clear(); ctx.hideInfo()
         ctx.toast("Зертхана тазартылды")
@@ -356,54 +433,120 @@ final class Chemistry: SubjectInstance {
         return nil
     }
 
-    // ---- ағыс және құю ----
+    // ---- құю: ыдыстың нақты қисаюына байланысты, сұйықтық кез келген жерге төгіледі ----
     private func pourLogic(_ v: Vessel, _ dt: Float) {
-        if !v.held || v.total() <= 0.001 { v.pourT = 0; return }
-        let p = v.group.position
+        let n = v.localUp()
+        let tiltA = acos(clampf(n.y, -1, 1))
+        let rimR = v.radiusAt(v.h)
+        let solid = v.reagent.flatMap { R[$0]?.solid } ?? false
+        let thr: Float = solid ? 1.25 : atan2(max(0.002, v.h - v.level), rimR)
+        guard v.total() > 0.001, tiltA > thr else {
+            if v.pouring { v.pouring = false }
+            return
+        }
+        // ең төмен ернеу нүктесі (ыдыстың ауызы)
+        var dl = SIMD2<Float>(-n.x, -n.z)
+        dl = simd_length(dl) > 1e-4 ? simd_normalize(dl) : SIMD2(1, 0)
+        let mouthL = V(rimR * dl.x, v.h + 0.004, rimR * dl.y)
+        let mouth = v.group.convert(position: mouthL, to: ctx.stage)
+        let outW = ctx.stage.convert(direction: v.group.convert(direction: V(dl.x, 0, dl.y), to: nil), from: nil)
+        var outH = SIMD2<Float>(outW.x, outW.z)
+        outH = simd_length(outH) > 1e-4 ? simd_normalize(outH) : SIMD2(1, 0)
+        let rate = clampf((tiltA - thr) / 0.6, 0.15, 1) * (solid ? 2 : 0.6)
+        let got = v.take(min(v.total(), dt * rate))
+        if let sp = v.solidPiece, v.total() < 0.01 { sp.isEnabled = false }
+        // ағын қай жерге түседі
+        var land = SIMD2<Float>(mouth.x, mouth.z) + outH * 0.015
         var target: Vessel? = nil
-        var best: Float = 1
         for o in vessels where o !== v {
             let op = o.group.position
-            let dh = hypot(p.x - op.x, p.z - op.z)
-            let above = p.y - (op.y + o.h)
-            if dh < o.r + 0.06 && above > -0.03 && above < 0.3 && dh < best { best = dh; target = o }
+            let open = o.radiusAt(o.h) * 0.95
+            if o.localUp().y > 0.85 && hypot(land.x - op.x, land.y - op.z) < open && mouth.y > op.y + o.h * 0.6 { target = o; break }
         }
-        v.target = target
-        guard let tg = target else { v.pourT = 0; return }
-        v.pourT += dt
-        if v.pourT < 0.35 { return }
-        let solid = v.reagent.flatMap { R[$0]?.solid } ?? false
-        let amount = min(v.total(), dt * (solid ? 1 : 0.5))
-        let got = v.take(amount)
-        for (k, val) in got { tg.add(k, val) }
-        if let sp = v.solidPiece, v.total() < 0.01 { sp.isEnabled = false }
-        let w = v.group.convert(position: v.mouthLocal(), to: ctx.stage)
         let key = v.reagent ?? got.keys.first ?? "H2O"
         var col = UIColor(hex: R[key]?.c ?? 0x9fd8ff)
         if col.hslSaturation < 0.15 { col = UIColor(hex: 0xbfe8ff) }
-        let tp = tg.group.position
         for _ in 0..<3 {
-            ctx.particles.emit(w, V((tp.x - w.x) * 1.5 + (rnd() - 0.5) * 0.02, 0, (tp.z - w.z) * 1.5 + (rnd() - 0.5) * 0.02), col, life: 0.5, size: 0.012, gravity: 1.6)
+            ctx.particles.emit(mouth, V(outH.x * 0.12 + (rnd() - 0.5) * 0.02, -0.05, outH.y * 0.12 + (rnd() - 0.5) * 0.02), col, life: 0.6, size: 0.011, gravity: 1.6)
         }
-        if rnd() < 0.15 { Sfx.click() }
-        react(tg)
+        if rnd() < 0.12 { Sfx.click() }
+        if let tg = target {
+            for (k, val) in got { tg.add(k, val) }
+            tg.waveAmp = max(tg.waveAmp, 0.003)
+            react(tg)
+        } else {
+            // үстелге төгілді: шалшық
+            if hypot(land.x, land.y) > 0.33 { land *= 0.33 / hypot(land.x, land.y) }
+            spill(land, got.values.reduce(0, +), col, solid: solid)
+            if !v.pouring { ctx.toast(solid ? "Натрий үстелге түсіп кетті!" : "🫗 Сұйықтық үстелге төгілді!") }
+        }
+        v.pouring = true
+    }
+
+    private var puddles: [(e: ModelEntity, p: SIMD2<Float>, vol: Float)] = []
+    private func spill(_ at: SIMD2<Float>, _ vol: Float, _ col: UIColor, solid: Bool) {
+        guard vol > 0, !solid else { return }
+        if let i = puddles.firstIndex(where: { simd_distance($0.p, at) < 0.04 }) {
+            puddles[i].vol += vol
+            let r = min(0.09, 0.015 + sqrt(puddles[i].vol) * 0.08)
+            puddles[i].e.scale = SIMD3(r, 1, r)
+            return
+        }
+        let e = ModelEntity(mesh: MeshGen.ring(inner: 0, outer: 1, segments: 28), materials: [Mat.pbr(col, rough: 0.1, metal: 0, opacity: 0.55)])
+        e.position = V(at.x, 0.0015, at.y)
+        let r = 0.015 + sqrt(vol) * 0.08
+        e.scale = SIMD3(r, 1, r)
+        ctx.stage.addChild(e)
+        puddles.append((e, at, vol))
+        if puddles.count > 12 { puddles.removeFirst().e.removeFromParent() }
+    }
+
+    // ---- шайқау: қолмен тез алға-артқа қозғау ----
+    private func shakeLogic(_ v: Vessel, _ dt: Float, _ t: Float) {
+        v.wavePh += dt * 9
+        v.waveAmp *= exp(-dt * 1.6)
+        if v.waveAmp < 0.0002 { v.waveAmp = 0 }
+        guard v.held else { v.lastSample = nil; v.strokes.removeAll(); v.shakeMixed = false; return }
+        v.sampleT += dt
+        guard v.sampleT >= 0.1 else { return }
+        let p = v.group.position(relativeTo: nil)
+        defer { v.lastSample = p; v.sampleT = 0 }
+        guard let last = v.lastSample else { return }
+        let vel = (p - last) / v.sampleT
+        let sp = simd_length(vel)
+        // қозғалғанда сұйықтық шайқалады
+        if sp > 0.25 {
+            let lv = v.group.convert(direction: vel, from: nil)
+            let d = SIMD2<Float>(lv.x, lv.z)
+            if simd_length(d) > 1e-4 { v.waveDir = simd_normalize(d) }
+            v.waveAmp = min(v.h * 0.12, max(v.waveAmp, 0.002 + sp * 0.004))
+        }
+        if sp > 0.25 && simd_length(v.lastV) > 0.25 && simd_dot(vel, v.lastV) < 0 { v.strokes.append(t) }
+        v.lastV = vel
+        v.strokes.removeAll { t - $0 > 1.2 }
+        if v.strokes.isEmpty { v.shakeMixed = false }
+        if v.strokes.count >= 3 && !v.shakeMixed && v.total() > 0.01 {
+            v.shakeMixed = true
+            v.waveAmp = v.h * 0.12
+            let liquidOnly = v.contents.keys.filter { !(R[$0]?.solid ?? false) }
+            if liquidOnly.count > 1 || v.reagent == nil {
+                ctx.toast("🔄 Шайқалды — ерітінді араласты")
+                react(v)
+            } else {
+                ctx.toast("🔄 Шайқалуда…")
+            }
+            let top = v.group.convert(position: V(0, v.level, 0), to: ctx.stage)
+            for _ in 0..<12 { ctx.particles.emit(top, V((rnd() - 0.5) * 0.1, 0.05 + rnd() * 0.08, (rnd() - 0.5) * 0.1), 0xdff4ff, life: 0.6, size: 0.007) }
+        }
     }
 
     override func update(dt: Float, t: Float) {
         acc += dt
         let P = ctx.particles, S = ctx.soft
         for v in vessels {
+            shakeLogic(v, dt, t)
             pourLogic(v, dt)
-            // ұсталған колбаны қисайту
-            let want: Float = v.held && v.target != nil && v.pourT > 0.1 ? 1.9 : 0
-            if v.held || v.tilt != 0 {
-                v.tilt += (want - v.tilt) * min(1, dt * 6)
-                var dir: Float = 0
-                if let tg = v.target { let d = tg.group.position - v.group.position; dir = atan2(d.x, d.z) }
-                v.group.orientation = euler(v.tilt * cos(dir) * 0.9, 0, -v.tilt * sin(dir) * 0.9)
-                if !v.held && v.tilt < 0.01 { v.tilt = 0; v.group.orientation = qIdentity }
-            }
-            v.updateLiquid(colorOf(v))
+            v.updateLiquid(colorOf(v), t: t)
             let p = v.group.position
             let top = p.y + v.level
             // әсерлер
@@ -456,6 +599,7 @@ final class Chemistry: SubjectInstance {
         if stirT > 0 {
             stirT -= dt
             rod.isEnabled = true
+            beaker.waveDir = SIMD2(cos(t * 9), sin(t * 9)); beaker.waveAmp = max(beaker.waveAmp, 0.003)
             let p = beaker.group.position
             rod.position = V(p.x + cos(t * 9) * 0.025, p.y + 0.1, p.z + sin(t * 9) * 0.025)
             rod.orientation = euler(sin(t * 9) * 0.2, 0, -cos(t * 9) * 0.2)

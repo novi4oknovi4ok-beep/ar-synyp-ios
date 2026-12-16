@@ -119,8 +119,10 @@ final class Classroom: NSObject, UIGestureRecognizerDelegate {
         c.planeDetection = [.horizontal]
         c.environmentTexturing = .automatic
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            // LiDAR бар: бөлме мэші + нақты заттар голограмманы жабады (окклюзия)
             c.sceneReconstruction = .mesh
             model.hasLiDAR = true
+            arView.environment.sceneUnderstanding.options.insert(.occlusion)
         }
         arView.session.run(c)
         Synth.shared.start()
@@ -626,7 +628,7 @@ final class Classroom: NSObject, UIGestureRecognizerDelegate {
                 var dr = pointer.roll - g.roll0
                 dr = atan2(sin(dr), cos(dr))
                 let fwd = camQ.act(SIMD3<Float>(0, 0, -1))
-                o.setOrientation(simd_quatf(angle: -dr, axis: fwd) * g.wq0, relativeTo: nil)
+                o.setOrientation(simd_quatf(angle: -dr * ud.rollGain, axis: fwd) * g.wq0, relativeTo: nil)
             }
             ud.onDrag?()
         } else if model.mode == .rotate || (model.mode == .move && ud.noMove) {

@@ -29,6 +29,7 @@ final class Behavior {
     var dirScale: Float = 1
     var placed = false
     var noPick = false
+    var rollGain: Float = 1     // қолды бұрғандағы айналу күшейткіші
     var shell = false          // қабық (мембрана т.б.): ішіндегі объектілер басымырақ
 }
 
