@@ -1,15 +1,13 @@
 import SwiftUI
 
 @main
-struct ARSynypApp: App {
+struct SabaqLiveApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environmentObject(model)
-                .preferredColorScheme(.dark)
-                .statusBarHidden(true)
         }
     }
 }

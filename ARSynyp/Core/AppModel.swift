@@ -23,6 +23,10 @@ final class AppModel: ObservableObject {
     @Published var handJoints: [CGPoint] = []
     @Published var fistProgress: Double = 0
     @Published var hasLiDAR = false
+    /// SABAQ Live-тан сұралған пән (беткей табылғанда бірден ашылады)
+    var requestedSubject: String? = nil
+    /// SABAQ Live ішінен ашылғанда — сабаққа оралу
+    var exitAR: (() -> Void)? = nil
 
     private var toastWork: DispatchWorkItem?
 

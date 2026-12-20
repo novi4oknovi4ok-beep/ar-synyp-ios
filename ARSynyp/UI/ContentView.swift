@@ -28,6 +28,8 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var started = false
+    /// SABAQ Live-тан ашылғанда бастау экраны көрсетілмейді
+    var autoStart = false
 
     var body: some View {
         ZStack {
@@ -71,11 +73,12 @@ struct ContentView: View {
                 .transition(.opacity)
             }
 
-            if !started {
+            if !started && !autoStart {
                 StartScreen { withAnimation(.easeOut(duration: 0.5)) { started = true }; model.classroom.start() }
                     .transition(.opacity)
             }
         }
+        .onAppear { if autoStart && !started { started = true; model.classroom.start() } }
         .onChange(of: scenePhase) { _, p in
             guard started else { return }
             if p == .active { model.classroom.start() } else if p == .background { model.classroom.pause() }
@@ -87,6 +90,9 @@ struct TopBar: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         HStack(spacing: 8) {
+            if let exit = model.exitAR {
+                IconButton(text: "← Сабақ") { exit() }.accessibilityLabel("Сабаққа оралу")
+            }
             Text(model.title)
                 .font(.system(size: 15, weight: .bold))
                 .lineLimit(1)

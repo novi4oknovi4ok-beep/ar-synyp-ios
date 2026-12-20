@@ -1,6 +1,6 @@
 workflows:
   ios-unsigned:
-    name: AR Сынып — IPA (қолтаңбасыз)
+    name: SABAQ Live — IPA (қолтаңбасыз)
     instance_type: mac_mini_m2
     max_build_duration: 45
     triggering:
@@ -12,6 +12,8 @@ workflows:
       cancel_previous_builds: true
     environment:
       xcode: latest
+      vars:
+        SABAQ_URL: https://sabaq.live
     scripts:
       - name: XcodeGen арқылы жоба жасау
         script: |
@@ -28,13 +30,14 @@ workflows:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SABAQ_URL="$SABAQ_URL" \
             build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           test -d build/Build/Products/Release-iphoneos/ARSynyp.app || (grep -E "error" build.log | head -80; exit 1)
       - name: IPA жинау
         script: |
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/ARSynyp.app out/Payload/
-          cd out && zip -qry ../ARSynyp.ipa Payload
+          cd out && zip -qry ../SabaqLive.ipa Payload
     artifacts:
-      - ARSynyp.ipa
+      - SabaqLive.ipa
       - build.log

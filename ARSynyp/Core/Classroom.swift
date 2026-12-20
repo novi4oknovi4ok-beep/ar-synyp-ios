@@ -279,6 +279,21 @@ final class Classroom: NSObject, UIGestureRecognizerDelegate {
         model.showToast(sub.hint)
     }
 
+    /// SABAQ Live мұғалімі ашқан пән: беткей әлі табылмаса — кейін, табылса — бірден ашылады.
+    func request(subject id: String?) {
+        model.requestedSubject = id
+        if model.phase != .scanning { openRequestedSubject() }
+    }
+
+    func openRequestedSubject() {
+        guard let id = model.requestedSubject, let sub = SUBJECTS.first(where: { $0.id == id }) else { return }
+        model.requestedSubject = nil
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            self?.openSubject(sub)
+        }
+    }
+
     func goHome() {
         guard model.phase == .subject else { return }
         Sfx.click()
@@ -550,6 +565,7 @@ final class Classroom: NSObject, UIGestureRecognizerDelegate {
                 placeAt(t.matrix)
                 Sfx.ok(); haptic(.medium)
                 showMenu()
+                openRequestedSubject()
             }
             return
         }
